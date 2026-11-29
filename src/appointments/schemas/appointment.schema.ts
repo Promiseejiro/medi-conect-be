@@ -7,7 +7,10 @@ export type AppointmentDocument = HydratedDocument<Appointment>;
  @Prop({type:Types.ObjectId,ref:'DoctorService',required:true}) service:Types.ObjectId;
  @Prop({required:true}) startsAt:Date; @Prop({required:true}) endsAt:Date;
  @Prop({enum:['PENDING','CONFIRMED','CANCELLED','COMPLETED','REJECTED'],default:'PENDING',index:true}) status:string;
- @Prop() cancellationReason?:string; @Prop({default:'UNPAID',enum:['UNPAID','PENDING','PAID','FAILED','REFUNDED']}) paymentStatus:string;
+ @Prop() cancellationReason?:string;
+ @Prop({ trim: true }) meetingUrl?: string;
+ @Prop({ trim: true }) googleCalendarEventId?: string;
+ @Prop({ enum: ['VIDEO','PHONE','IN_PERSON'] }) consultationType?: string; @Prop({default:'UNPAID',enum:['UNPAID','PENDING','PAID','FAILED','REFUNDED']}) paymentStatus:string;
 
 }
 export const AppointmentSchema = SchemaFactory.createForClass(Appointment);

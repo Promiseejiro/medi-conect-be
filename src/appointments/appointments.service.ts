@@ -7,9 +7,12 @@ import { Doctor, DoctorDocument } from '../doctors/schemas/doctor.schema';
 import { DoctorService, DoctorServiceDocument } from '../doctor-services/schemas/doctor-service.schema';
 import { Availability, AvailabilityDocument } from '../availability/schemas/availability.schema';
 import { BlockedDate, BlockedDateDocument } from '../blocked-dates/schemas/blocked-date.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
+import { GoogleMeetService } from '../google-meet/google-meet.service';
+import { MailService } from '../mail/mail.service';
 @Injectable()
 export class AppointmentsService {
-  constructor(@InjectModel(Appointment.name) private model: Model<AppointmentDocument>, @InjectModel(Patient.name) private patients: Model<PatientDocument>, @InjectModel(Doctor.name) private doctors: Model<DoctorDocument>, @InjectModel(DoctorService.name) private services: Model<DoctorServiceDocument>, @InjectModel(Availability.name) private availability: Model<AvailabilityDocument>, @InjectModel(BlockedDate.name) private blocked: Model<BlockedDateDocument>) {}
+  constructor(@InjectModel(Appointment.name) private model: Model<AppointmentDocument>, @InjectModel(Patient.name) private patients: Model<PatientDocument>, @InjectModel(Doctor.name) private doctors: Model<DoctorDocument>, @InjectModel(DoctorService.name) private services: Model<DoctorServiceDocument>, @InjectModel(Availability.name) private availability: Model<AvailabilityDocument>, @InjectModel(BlockedDate.name) private blocked: Model<BlockedDateDocument>, @InjectModel(User.name) private users: Model<UserDocument>, private googleMeet: GoogleMeetService, private mail: MailService) {}
   async create(userId: string, body: any) {
     if (!Types.ObjectId.isValid(body?.doctorId) || !Types.ObjectId.isValid(body?.serviceId)) throw new BadRequestException('A valid doctorId and serviceId are required');
     const patient = await this.patients.findOne({ user: new Types.ObjectId(userId) });
@@ -30,7 +33,32 @@ export class AppointmentsService {
     const dayEnd = new Date(dayStart); dayEnd.setUTCDate(dayEnd.getUTCDate()+1);
     if (await this.blocked.exists({ doctor: doctor._id, active: true, date: { $gte: dayStart, $lt: dayEnd } })) throw new BadRequestException('Doctor is unavailable on this date');
     if (await this.model.exists({ doctor: doctor._id, status: { $in: ['PENDING','CONFIRMED'] }, startsAt: { $lt: end }, endsAt: { $gt: start } })) throw new BadRequestException('This appointment time has already been booked');
-    const appointment = await this.model.create({ patient: patient._id, doctor: doctor._id, service: service._id, startsAt: start, endsAt: end, status: 'PENDING', paymentStatus: service.paymentRequired ? 'UNPAID' : 'UNPAID' });
+    const appointment = await this.model.create({ patient: patient._id, doctor: doctor._id, service: service._id, startsAt: start, endsAt: end, status: service.paymentRequired ? 'PENDING' : 'CONFIRMED', paymentStatus: 'UNPAID', consultationType: service.consultationType });
+    if (service.consultationType === 'VIDEO') {
+      try {
+        const [patientUser, doctorUser] = await Promise.all([
+          this.users.findById(patient.user).select('email'),
+          this.users.findById(doctor.user).select('email'),
+        ]);
+        const meeting = await this.googleMeet.createMeeting({
+          title: `MediConnect consultation - ${service.name}`,
+          description: `Online appointment with Dr. ${doctor.firstName} ${doctor.lastName}`,
+          startsAt: start,
+          endsAt: end,
+          attendeeEmails: [patientUser?.email || '', doctorUser?.email || ''],
+        });
+        appointment.meetingUrl = meeting.meetingUrl;
+        appointment.googleCalendarEventId = meeting.calendarEventId;
+        await appointment.save();
+      } catch (error) {
+        await this.model.findByIdAndDelete(appointment._id);
+        throw error;
+      }
+    }
+    const patientAccount = await this.users.findById(patient.user).select('email');
+    if (patientAccount?.email) {
+      void this.mail.sendAppointmentCreated({ email: patientAccount.email, patientName: `${patient.firstName} ${patient.lastName}`, doctorName: `Dr. ${doctor.firstName} ${doctor.lastName}`, serviceName: service.name, startsAt: start, meetingUrl: appointment.meetingUrl }).catch(() => undefined);
+    }
     return this.model.findById(appointment._id).populate('patient').populate('doctor').populate('service');
   }
   async listMine(userId: string, role: string) {

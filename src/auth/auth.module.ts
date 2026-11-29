@@ -9,8 +9,9 @@ import { Doctor, DoctorSchema } from '../doctors/schemas/doctor.schema';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
+import { MailModule } from '../mail/mail.module';
 @Module({
- imports: [MongooseModule.forFeature([{ name: User.name, schema: UserSchema }, { name: Patient.name, schema: PatientSchema }, { name: Doctor.name, schema: DoctorSchema }]), PassportModule, JwtModule.registerAsync({ inject: [ConfigService], useFactory: (c: ConfigService) => ({ secret: c.get('JWT_SECRET'), signOptions: { expiresIn: c.get('JWT_EXPIRES_IN', '1d') } }) })],
+ imports: [MailModule, MongooseModule.forFeature([{ name: User.name, schema: UserSchema }, { name: Patient.name, schema: PatientSchema }, { name: Doctor.name, schema: DoctorSchema }]), PassportModule, JwtModule.registerAsync({ inject: [ConfigService], useFactory: (c: ConfigService) => ({ secret: c.get('JWT_SECRET'), signOptions: { expiresIn: c.get('JWT_EXPIRES_IN', '1d') } }) })],
  controllers: [AuthController], providers: [AuthService, JwtStrategy], exports: [JwtModule]
 })
 export class AuthModule {}

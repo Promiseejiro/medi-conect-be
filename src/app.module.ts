@@ -13,6 +13,7 @@ import { AppointmentsModule } from './appointments/appointments.module';
 import { PaymentsModule } from './payments/payments.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { HealthModule } from './health/health.module';
+import { MailModule } from './mail/mail.module';
 
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule, AuthModule, UsersModule, PatientsModule, DoctorsModule, SpecializationsModule, DoctorServicesModule, AvailabilityModule, BlockedDatesModule, AppointmentsModule, PaymentsModule, NotificationsModule, HealthModule] })
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule, AuthModule, UsersModule, PatientsModule, DoctorsModule, SpecializationsModule, DoctorServicesModule, AvailabilityModule, BlockedDatesModule, AppointmentsModule, PaymentsModule, NotificationsModule, HealthModule, MailModule] })
 export class AppModule {}
