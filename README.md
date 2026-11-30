@@ -10,7 +10,6 @@ This is a NestJS/Mongoose implementation of the MediConnect backend, using the m
 ```bash
 npm install
 cp .env.example .env
-# Set a long random JWT_SECRET and your MongoDB connection string
 npm run start:dev
 ```
 API base URL: `http://localhost:3000/api/v1`  
