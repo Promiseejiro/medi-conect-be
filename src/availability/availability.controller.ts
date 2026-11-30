@@ -9,6 +9,7 @@ import { authenticatedUserId } from '../common/utils/auth-user';
 @ApiTags('Availability') @Controller('availability')
 export class AvailabilityController {
   constructor(private service: AvailabilityService) {}
+  @Get('slots') slots(@Query('doctorId') doctorId: string, @Query('serviceId') serviceId: string, @Query('date') date: string) { return this.service.slots(doctorId, serviceId, date); }
   @Get() list(@Query('doctorId') id: string) { return this.service.list(id); }
   @Post() @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard) @Roles('DOCTOR') create(@CurrentUser() user: any, @Body() body: any) { return this.service.create(authenticatedUserId(user), body); }
   @Delete(':id') @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard) @Roles('DOCTOR') remove(@CurrentUser() user: any, @Param('id') id: string) { return this.service.remove(authenticatedUserId(user), id); }

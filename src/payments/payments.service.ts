@@ -6,6 +6,7 @@ import Stripe from 'stripe';
 import { Payment, PaymentDocument } from './schemas/payment.schema';
 import { Appointment, AppointmentDocument } from '../appointments/schemas/appointment.schema';
 import { DoctorService, DoctorServiceDocument } from '../doctor-services/schemas/doctor-service.schema';
+import { Notification, NotificationDocument } from '../notifications/schemas/notification.schema';
 
 @Injectable()
 export class PaymentsService {
@@ -15,11 +16,27 @@ export class PaymentsService {
     @InjectModel(Payment.name) private payments: Model<PaymentDocument>,
     @InjectModel(Appointment.name) private appointments: Model<AppointmentDocument>,
     @InjectModel(DoctorService.name) private services: Model<DoctorServiceDocument>,
+    @InjectModel(Notification.name) private notifications: Model<NotificationDocument>,
     config: ConfigService,
   ) {
     const key = config.get<string>('STRIPE_SECRET_KEY');
     if (key) this.stripe = new Stripe(key);
     this.frontendUrl = (config.get<string>('FRONTEND_URL') || config.get<string>('APP_BASE_URL') || 'http://localhost:3001').replace(/\/$/, '');
+  }
+
+  private async notifyPayment(appointmentId: any, type: string, title: string, message: string) {
+    try {
+      const appointment = await this.appointments.findById(appointmentId)
+        .populate({ path: 'patient', select: 'user' })
+        .populate({ path: 'doctor', select: 'user' });
+      if (!appointment) return;
+      const patient = appointment.patient as any;
+      const doctor = appointment.doctor as any;
+      const recipients = [patient?.user, doctor?.user].filter(Boolean);
+      if (recipients.length) await this.notifications.insertMany(recipients.map(user => ({ user, type, title, message, read: false })));
+    } catch {
+      // Payment status must remain authoritative even if notification delivery fails.
+    }
   }
 
   async checkout(userId: string, appointmentId: string) {
@@ -78,10 +95,12 @@ export class PaymentsService {
           payment.stripePaymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : undefined;
           await payment.save();
           await this.appointments.findByIdAndUpdate(payment.appointment, { paymentStatus: 'PAID', status: 'CONFIRMED' });
+          await this.notifyPayment(payment.appointment, 'PAYMENT_SUCCEEDED', 'Payment successful', 'Payment for an appointment was successful and the appointment is confirmed.');
         }
       } else if (['checkout.session.async_payment_failed', 'checkout.session.expired'].includes(event.type) && payment.status === 'PENDING') {
         payment.status = 'FAILED'; await payment.save();
         await this.appointments.findByIdAndUpdate(payment.appointment, { paymentStatus: 'FAILED' });
+        await this.notifyPayment(payment.appointment, 'PAYMENT_FAILED', 'Payment unsuccessful', 'Payment for an appointment did not complete. Please review your appointment and try again if needed.');
       }
     }
     return { received: true };
